@@ -86,7 +86,15 @@ const InternationalTransfer = () => {
             {/* Confirmation Popup */}
             {view === 'confirm' && (
                 <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.6)', backdropFilter: 'blur(8px)', zIndex: 10000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px' }}>
-                    <div style={{ background: 'white', width: '100%', maxWidth: '550px', borderRadius: '28px', overflow: 'hidden', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)', animation: 'slideIn 0.3s ease-out' }}>
+                    <div style={{ background: 'white', width: '100%', maxWidth: '550px', borderRadius: '28px', overflow: 'hidden', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)', animation: 'slideIn 0.3s ease-out', position: 'relative' }}>
+                        <button
+                            type="button"
+                            aria-label={t('intlTransfer.confirm.cancel', language)}
+                            onClick={() => setView('wire-form')}
+                            style={{ position: 'absolute', top: '16px', right: '16px', width: '36px', height: '36px', borderRadius: '50%', border: 'none', background: '#F1F5F9', color: '#64748B', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: 2 }}
+                        >
+                            <XIcon size={18} />
+                        </button>
                         <div style={{ padding: '40px' }}>
                             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '16px', marginBottom: '32px' }}>
                                 <div style={{ width: '48px', height: '48px', background: '#0EA5E9', color: 'white', borderRadius: '50%', display: 'flex', justifyContent: 'center', alignItems: 'center', flexShrink: 0, boxShadow: '0 8px 16px rgba(14, 165, 233, 0.2)' }}><CheckCircle2 size={24} /></div>
