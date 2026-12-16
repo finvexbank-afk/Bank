@@ -112,7 +112,18 @@
       "retry": "Reintentar guardar el perfil",
       "continue": "Continuar al panel"
     },
-    "loading": "Iniciando..."
+    "loading": "Iniciando...",
+    "forgot": {
+      "link": "¿Olvidó su contraseña?",
+      "title": "Olvidé mi contraseña",
+      "subtitle": "Introduzca su dirección de correo electrónico y le enviaremos un enlace para restablecer su contraseña.",
+      "button": "Enviar el enlace",
+      "sending": "Enviando…",
+      "sentTitle": "Correo enviado",
+      "sentDesc": "Si existe una cuenta para esta dirección, se acaba de enviar un correo de restablecimiento. Revise su carpeta de spam.",
+      "back": "Volver a iniciar sesión",
+      "backToLogin": "Volver a iniciar sesión"
+    }
   },
   "admin.nav.overview": "Resumen",
   "admin.nav.userDirectory": "Usuarios",

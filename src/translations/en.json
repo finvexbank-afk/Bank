@@ -112,7 +112,18 @@
       "retry": "Retry profile save",
       "continue": "Continue to dashboard"
     },
-    "loading": "Entering..."
+    "loading": "Entering...",
+    "forgot": {
+      "link": "Forgot password?",
+      "title": "Forgot password",
+      "subtitle": "Enter your email address and we will send you a link to reset your password.",
+      "button": "Send the link",
+      "sending": "Sending…",
+      "sentTitle": "Email sent",
+      "sentDesc": "If an account exists for this address, a reset email has just been sent. Please check your spam folder.",
+      "back": "Back to sign in",
+      "backToLogin": "Back to sign in"
+    }
   },
   "admin.nav.overview": "Overview",
   "admin.nav.userDirectory": "Users",

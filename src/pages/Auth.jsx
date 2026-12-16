@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { auth, db } from '../firebase';
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification } from 'firebase/auth';
+import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
 import { useAppContext } from '../AppContext';
 import { getBankFieldsForFirestore } from '../utils/bankDetails';
@@ -44,6 +44,11 @@ const Auth = () => {
     });
 
     const [showPassword, setShowPassword] = useState(false);
+    const [resetMode, setResetMode] = useState(false);
+    const [resetEmail, setResetEmail] = useState('');
+    const [resetSent, setResetSent] = useState(false);
+    const [resetLoading, setResetLoading] = useState(false);
+    const [resetError, setResetError] = useState('');
     const navigate = useNavigate();
 
     // Post-signup state is owned here and scoped to the session. The old
@@ -183,6 +188,43 @@ const Auth = () => {
             signupInProgress.current = false;
             setLoading(false);
         }
+    };
+
+    const handleResetPassword = async (e) => {
+        if (e) e.preventDefault();
+        setResetError('');
+        const email = resetEmail.trim();
+        if (!email) {
+            return setResetError(t('auth.errors.invalidEmail', language));
+        }
+        setResetLoading(true);
+        try {
+            await sendPasswordResetEmail(auth, email);
+            setResetSent(true);
+        } catch (err) {
+            console.error('Password reset error:', err);
+            const code = err?.code || '';
+            if (code === 'auth/invalid-email') {
+                setResetError(t('auth.errors.invalidEmail', language));
+            } else if (code === 'auth/too-many-requests') {
+                setResetError(t('auth.errors.tooManyRequests', language));
+            } else if (code === 'auth/network-request-failed') {
+                setResetError(t('auth.errors.networkError', language));
+            } else {
+                // Never reveal whether an account exists for a given address.
+                setResetSent(true);
+            }
+        } finally {
+            setResetLoading(false);
+        }
+    };
+
+    const openResetMode = () => {
+        setResetEmail(formData.email);
+        setResetError('');
+        setResetSent(false);
+        setResetMode(true);
+        setError('');
     };
 
     const handleRetryProfile = async () => {
@@ -371,7 +413,51 @@ const Auth = () => {
                 ) : (
                     <div className="auth-form-card">
                         
-                        {isLogin ? (
+                        {resetMode ? (
+                            <>
+                                <div style={{ marginBottom: '32px', textAlign: 'center' }}>
+                                    <h1 style={{ fontSize: '32px', fontWeight: 700, fontFamily: 'var(--font-outfit)', marginBottom: '8px' }}>{t('auth.forgot.title', language)}</h1>
+                                    <p style={{ color: 'var(--text-muted)' }}>{t('auth.forgot.subtitle', language)}</p>
+                                </div>
+
+                                {resetSent ? (
+                                    <>
+                                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '16px', background: '#ECFDF5', border: '1px solid #A7F3D0', borderRadius: '12px', color: '#047857', marginBottom: '24px', fontSize: '14px', lineHeight: 1.5 }}>
+                                            <CheckCircle size={20} style={{ flexShrink: 0, marginTop: '1px' }} />
+                                            <span>{t('auth.forgot.sentDesc', language)}</span>
+                                        </div>
+                                        <button type="button" onClick={() => { setResetMode(false); setResetSent(false); }} style={{ width: '100%', padding: '16px', background: 'var(--primary)', color: 'white', borderRadius: '12px', fontWeight: 600, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px' }}>
+                                            {t('auth.forgot.back', language)}
+                                        </button>
+                                    </>
+                                ) : (
+                                    <>
+                                        {resetError && (
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px', color: '#DC2626', marginBottom: '24px', fontSize: '14px' }}>
+                                                <AlertCircle size={18} /> {resetError}
+                                            </div>
+                                        )}
+                                        <form onSubmit={handleResetPassword} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                                <label style={{ fontSize: '13px', fontWeight: 600 }}>{t('auth.signIn.email', language)}</label>
+                                                <div style={{ position: 'relative' }}>
+                                                    <Mail size={18} color="#94A3B8" style={{ position: 'absolute', top: '50%', left: '16px', transform: 'translateY(-50%)' }} />
+                                                    <input type="email" name="resetEmail" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)} placeholder="john@example.com" autoComplete="email" style={{ width: '100%', padding: '14px 16px 14px 48px', borderRadius: '12px', border: '1px solid #E2E8F0', outline: 'none' }} required />
+                                                </div>
+                                            </div>
+
+                                            <button disabled={resetLoading} type="submit" style={{ width: '100%', padding: '16px', background: 'var(--primary)', color: 'white', borderRadius: '12px', fontWeight: 600, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', opacity: resetLoading ? 0.7 : 1 }}>
+                                                {resetLoading ? t('auth.forgot.sending', language) : t('auth.forgot.button', language)} <ArrowRight size={18} />
+                                            </button>
+                                        </form>
+
+                                        <div style={{ marginTop: '32px', textAlign: 'center', fontSize: '14px', color: 'var(--text-muted)' }}>
+                                            <span onClick={() => { setResetMode(false); setResetError(''); }} style={{ color: 'var(--primary)', fontWeight: 600, cursor: 'pointer' }}>{t('auth.forgot.backToLogin', language)}</span>
+                                        </div>
+                                    </>
+                                )}
+                            </>
+                        ) : isLogin ? (
                             <>
                                 <div style={{ marginBottom: '32px', textAlign: 'center' }}>
                                     <h1 style={{ fontSize: '32px', fontWeight: 700, fontFamily: 'var(--font-outfit)', marginBottom: '8px' }}>{t('auth.signIn.title', language)}</h1>
@@ -394,7 +480,10 @@ const Auth = () => {
                                     </div>
 
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                        <label style={{ fontSize: '13px', fontWeight: 600 }}>{t('auth.signIn.password', language)}</label>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                            <label style={{ fontSize: '13px', fontWeight: 600 }}>{t('auth.signIn.password', language)}</label>
+                                            <button type="button" onClick={openResetMode} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--primary)', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>{t('auth.forgot.link', language)}</button>
+                                        </div>
                                         <div style={{ position: 'relative' }}>
                                             <Lock size={18} color="#94A3B8" style={{ position: 'absolute', top: '50%', left: '16px', transform: 'translateY(-50%)' }} />
                                             <input type={showPassword ? 'text' : 'password'} name="password" value={formData.password} onChange={handleChange} placeholder="••••••••" autoComplete="current-password" style={{ width: '100%', padding: '14px 48px 14px 48px', borderRadius: '12px', border: '1px solid #E2E8F0', outline: 'none' }} required />

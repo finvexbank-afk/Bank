@@ -112,7 +112,18 @@
       "retry": "Réessayer l'enregistrement du profil",
       "continue": "Continuer vers le tableau de bord"
     },
-    "loading": "Connexion..."
+    "loading": "Connexion...",
+    "forgot": {
+      "link": "Mot de passe oublié ?",
+      "title": "Mot de passe oublié",
+      "subtitle": "Saisissez votre adresse e-mail et nous vous enverrons un lien pour réinitialiser votre mot de passe.",
+      "button": "Envoyer le lien",
+      "sending": "Envoi en cours…",
+      "sentTitle": "E-mail envoyé",
+      "sentDesc": "Si un compte existe pour cette adresse, un e-mail de réinitialisation vient d'être envoyé. Pensez à vérifier vos spams.",
+      "back": "Retour à la connexion",
+      "backToLogin": "Retour à la connexion"
+    }
   },
   "admin.nav.overview": "Vue d'ensemble",
   "admin.nav.userDirectory": "Utilisateurs",

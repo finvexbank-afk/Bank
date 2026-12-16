@@ -112,7 +112,18 @@
       "retry": "Profil erneut speichern",
       "continue": "Weiter zum Dashboard"
     },
-    "loading": "Anmelden..."
+    "loading": "Anmelden...",
+    "forgot": {
+      "link": "Passwort vergessen?",
+      "title": "Passwort vergessen",
+      "subtitle": "Geben Sie Ihre E-Mail-Adresse ein und wir senden Ihnen einen Link zum Zurücksetzen Ihres Passworts.",
+      "button": "Link senden",
+      "sending": "Wird gesendet…",
+      "sentTitle": "E-Mail gesendet",
+      "sentDesc": "Falls ein Konto für diese Adresse existiert, wurde soeben eine E-Mail zum Zurücksetzen gesendet. Prüfen Sie bitte auch Ihren Spam-Ordner.",
+      "back": "Zurück zur Anmeldung",
+      "backToLogin": "Zurück zur Anmeldung"
+    }
   },
   "admin.nav.overview": "Übersicht",
   "admin.nav.userDirectory": "Benutzer",
