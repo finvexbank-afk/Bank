@@ -8,7 +8,7 @@ import MainLayout from '../components/MainLayout';
 import { useAppContext } from '../AppContext';
 import { db } from '../firebase';
 import {
-    doc, getDoc, deleteDoc, collection, addDoc, serverTimestamp
+    doc, getDoc, deleteDoc, collection, addDoc
 } from 'firebase/firestore';
 import { t } from '../translations';
 import { useLanguage } from '../contexts/LanguageContext';

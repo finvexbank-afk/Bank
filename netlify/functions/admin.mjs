@@ -38,7 +38,8 @@ export const handler = async (event) => {
         const auth = getAuth(app);
         const firestore = getFirestore(app);
 
-        const { action, uid, email, idToken } = JSON.parse(event.body || '{}');
+        const payload = JSON.parse(event.body || '{}');
+        const { action, uid, email, idToken } = payload;
         if (!idToken) return respond(401, { error: 'Missing authentication token.' });
 
         const decoded = await auth.verifyIdToken(idToken);
@@ -46,6 +47,38 @@ export const handler = async (event) => {
         if (!caller.exists || caller.data().role !== 'admin') {
             return respond(403, { error: 'Administrator privileges required.' });
         }
+
+        if (action === 'createUser') {
+            const profile = payload.profile || {};
+            const userEmail = String(profile.email || '').trim();
+            const password = String(profile.password || '');
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userEmail)) {
+                return respond(400, { error: 'A valid email is required.' });
+            }
+            if (password.length < 6) {
+                return respond(400, { error: 'Le mot de passe doit contenir au moins 6 caractères.' });
+            }
+            let created;
+            try {
+                created = await auth.createUser({ email: userEmail, password, emailVerified: false });
+            } catch (error) {
+                if (error.code === 'auth/email-already-exists') {
+                    return respond(409, { error: 'Cet email est déjà enregistré.' });
+                }
+                throw error;
+            }
+            const { password: _ignored, ...safeProfile } = profile;
+            await firestore.doc(`users/${created.uid}`).set({
+                ...safeProfile,
+                uid: created.uid,
+                email: userEmail,
+                role: 'client',
+                balance: Number(profile.balance) || 0,
+                createdAt: new Date().toISOString()
+            });
+            return respond(200, { success: true, uid: created.uid });
+        }
+
         if (!uid || typeof uid !== 'string') {
             return respond(400, { error: 'A valid uid is required.' });
         }

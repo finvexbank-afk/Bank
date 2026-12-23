@@ -2,6 +2,9 @@
   "functions": {
     "api/transfer.mjs": {
       "includeFiles": "netlify/functions/**"
+    },
+    "api/admin.mjs": {
+      "includeFiles": "netlify/functions/**"
     }
   },
   "rewrites": [

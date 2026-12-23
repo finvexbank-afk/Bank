@@ -599,58 +599,6 @@ export const createHandler = ({ getDb, getAuthFn, sendEmailFn = sendEmail }) => 
             return respond(200, { reference, balance: round2((profile.balance || 0) - total) });
         }
 
-        if (action === 'cancelTransaction') {
-            const { transactionId } = payload;
-            if (!transactionId) return respond(400, { error: 'Transaction introuvable.' });
-            const txRef = db.collection('transactions').doc(transactionId);
-
-            let outcome;
-            try {
-                outcome = await db.runTransaction(async (tx) => {
-                    const txSnap = await tx.get(txRef);
-                    if (!txSnap.exists) {
-                        throw Object.assign(new Error('Transaction introuvable.'), { status: 404 });
-                    }
-                    const txData = txSnap.data();
-                    if (txData.userId !== uid) {
-                        throw Object.assign(new Error('Accès refusé.'), { status: 403 });
-                    }
-                    const status = txData.status || 'Pending';
-                    if (!['Pending', 'On-hold', 'Processing'].includes(status)) {
-                        throw Object.assign(new Error('Cette transaction ne peut plus être annulée.'), { status: 400 });
-                    }
-
-                    const refund = round2(Math.abs(Number(txData.amount) || 0));
-                    const userRef = db.collection('users').doc(uid);
-                    const userSnap = await tx.get(userRef);
-                    const balance = round2(userSnap.data()?.balance || 0);
-
-                    tx.update(txRef, {
-                        status: 'Cancelled',
-                        cancelledAt: FieldValue.serverTimestamp(),
-                        cancelledBy: uid
-                    });
-                    if (refund > 0) {
-                        tx.update(userRef, { balance: round2(balance + refund) });
-                    }
-                    return { refund, balance: round2(balance + refund) };
-                });
-            } catch (err) {
-                if (err.status) return respond(err.status, { error: err.message });
-                throw err;
-            }
-
-            await writeNotification(db, db.collection('notifications').doc().id, {
-                userId: uid,
-                type: 'transfer',
-                title: 'Virement annulé',
-                body: `Votre virement a été annulé et ${outcome.refund.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} € ont été recrédités sur votre compte.`,
-                read: false
-            });
-
-            return respond(200, { success: true, refund: outcome.refund, balance: outcome.balance });
-        }
-
         if (action === 'adminCredit') {
             if (profile.role !== 'admin') return respond(403, { error: 'Administrator privileges required.' });
             const targetUid = payload.uid;

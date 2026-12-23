@@ -14,7 +14,7 @@ import { useAppContext } from '../AppContext';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { db, auth } from '../firebase';
 import { collection, doc, updateDoc, onSnapshot, query, orderBy, addDoc, serverTimestamp, setDoc, deleteDoc } from 'firebase/firestore';
-import { createUserWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
+import { sendPasswordResetEmail } from 'firebase/auth';
 import { countries } from '../data/countries';
 import LanguageSelector from '../components/LanguageSelector';
 import AdminNotificationBell from '../components/AdminNotificationBell';
@@ -871,9 +871,10 @@ const CreateUserForm = () => {
         e.preventDefault();
         setLoading(true);
         try {
-            const res = await createUserWithEmailAndPassword(auth, data.email, data.password);
-            await setDoc(doc(db, 'users', res.user.uid), {
-                uid: res.user.uid,
+            // Created server-side so the admin session is never replaced by the
+            // new client's session (the old client-side createUserWithEmailAndPassword
+            // signed the admin out and logged them in as the new customer).
+            const profile = {
                 name: `${data.firstName} ${data.lastName}`,
                 firstName: data.firstName,
                 middleName: data.middleName,
@@ -882,19 +883,20 @@ const CreateUserForm = () => {
                 email: data.email,
                 phone: data.phone,
                 dob: data.dob,
+                country: data.country,
                 accountType: data.accountType,
                 accountNumber: data.accountNumber,
-                ...getBankFieldsForFirestore({ uid: res.user.uid, accountNumber: data.accountNumber, name: `${data.firstName} ${data.lastName}`, accountType: data.accountType, currency: 'USD' }),
+                ...getBankFieldsForFirestore({ uid: '', accountNumber: data.accountNumber, name: `${data.firstName} ${data.lastName}`, accountType: data.accountType, currency: 'USD' }),
                 pin: data.pin,
                 balance: parseFloat(data.balance) || 0,
                 limit: 50000,
                 currency: 'USD',
                 accountStatus: 'Dormant',
                 kycStatus: 'Unverified',
-                role: 'client',
                 transferCodes: createDefaultClientCodes(language),
-                createdAt: new Date().toISOString()
-            });
+                password: data.password
+            };
+            await callAdminApi('createUser', { profile });
             notify.success(t('admin.alert.userCreated', language));
         } catch (err) { notify.error(err.message); }
         setLoading(false);
