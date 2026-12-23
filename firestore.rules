@@ -18,6 +18,7 @@ service cloud.firestore {
 
     function isAdmin() {
       return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin';
     }
 
@@ -28,10 +29,12 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isAdmin() || isOwner(userId);
 
-      // Self signup only, never with a privileged role or a pre-filled balance.
+      // Self signup only, never with a privileged role, a pre-filled balance or
+      // self-chosen confirmation codes (those are assigned by the bank).
       allow create: if isOwner(userId)
         && request.resource.data.get('role', '') == 'client'
-        && request.resource.data.get('balance', 0) == 0;
+        && request.resource.data.get('balance', 0) == 0
+        && !('transferCodes' in request.resource.data);
 
       allow update: if isAdmin() || (isOwner(userId)
         && request.resource.data.get('role', '') == resource.data.get('role', '')
