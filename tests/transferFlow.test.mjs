@@ -173,24 +173,27 @@ test('end-to-end: OTP enabled after the transfer started blocks finalization unt
 
   const request = store.transferRequests[requestId];
   assert.equal(request.status, 'awaiting_otp');
-  assert.match(request.otpValue, /^\d{6}$/);
+  // The plaintext OTP must not be stored on the request document anymore.
+  assert.equal(request.otpValue, undefined);
   assert.equal(request.otpCodeId, 'code_3');
   assert.ok(request.otpHash);
 
   const clientOtpNotification = notifications().find((item) => item.id === `${requestId}_client_otp_code_2`);
   assert.ok(clientOtpNotification, 'client OTP notification must exist');
   assert.equal(clientOtpNotification.userId, 'user-1');
-  assert.ok(clientOtpNotification.body.includes(request.otpValue));
+  const otp = clientOtpNotification.otp;
+  assert.match(otp, /^\d{6}$/);
+  assert.ok(clientOtpNotification.body.includes(otp));
 
   const adminOtpNotification = notifications().find((item) => item.id === `${requestId}_admin_otp_2`);
   assert.ok(adminOtpNotification, 'admin OTP notification must exist');
   assert.equal(adminOtpNotification.audience, 'admin');
-  assert.ok(!adminOtpNotification.body.includes(request.otpValue));
+  assert.ok(!adminOtpNotification.body.includes(otp));
 
-  const wrongOtp = await call('finalize', { requestId, otp: '000000' === request.otpValue ? '111111' : '000000' });
+  const wrongOtp = await call('finalize', { requestId, otp: '000000' === otp ? '111111' : '000000' });
   assert.equal(wrongOtp.status, 400);
 
-  const completed = await call('finalize', { requestId, otp: request.otpValue });
+  const completed = await call('finalize', { requestId, otp });
   assert.equal(completed.status, 200);
   assert.ok(completed.body.reference);
   assert.equal(store.users['user-1'].balance, 900);
@@ -212,8 +215,9 @@ test('end-to-end: OTP is delivered in a notification when email is unavailable',
   assert.equal(otpStep.body.otpDelivery, 'notification');
   assert.equal(otpStep.body.emailSent, false);
 
-  const otp = store.transferRequests[requestId].otpValue;
   const clientNotification = notifications().find((item) => item.id === `${requestId}_client_otp_code_0`);
+  const otp = clientNotification.otp;
+  assert.match(otp, /^\d{6}$/);
   assert.ok(clientNotification.body.includes(otp));
   assert.ok(clientNotification.body.includes('e-mail n\'est pas disponible'));
 });

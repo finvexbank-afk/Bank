@@ -1136,5 +1136,17 @@
   "transfer.speed.summary": "Modus",
   "transfer.summary.newBalance": "Neuer Kontostand",
   "transfer.quickFee": "Sofortgebühr (1 %): €{{fee}} · Gesamtbelastung: €{{total}}",
-  "transfer.actions.confirm": "Bestätigen"
+  "transfer.actions.confirm": "Bestätigen",
+  "settings.form.saveFailed": "Änderungen konnten nicht gespeichert werden. Bitte erneut versuchen.",
+  "settings.pin.subtitle": "Ändern Sie die 4-stellige PIN, die Ihre Überweisungen sichert.",
+  "settings.pin.current": "Aktuelle PIN",
+  "settings.pin.new": "Neue PIN",
+  "settings.pin.confirm": "Neue PIN bestätigen",
+  "settings.pin.save": "PIN speichern",
+  "settings.pin.updated": "PIN aktualisiert.",
+  "settings.pin.currentInvalid": "Aktuelle PIN ist falsch.",
+  "settings.pin.format": "Die PIN muss genau 4 Ziffern enthalten.",
+  "settings.pin.mismatch": "Die beiden PINs stimmen nicht überein.",
+  "settings.security.password.sent": "Eine E-Mail zum Zurücksetzen des Passworts wurde gesendet.",
+  "settings.security.password.error": "Die E-Mail konnte nicht gesendet werden."
 }

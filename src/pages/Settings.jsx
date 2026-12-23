@@ -4,6 +4,10 @@ import {
     Camera, ChevronRight, Copy, Mail, Calendar, Phone, 
     Smartphone, HelpCircle, MessageSquare, ExternalLink, Landmark, Download
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { doc, updateDoc } from 'firebase/firestore';
+import { updateEmail, sendPasswordResetEmail } from 'firebase/auth';
+import { auth, db } from '../firebase';
 import MainLayout from '../components/MainLayout';
 import { useAppContext } from '../AppContext';
 import { getBankDetails, downloadRIB } from '../utils/bankDetails';
@@ -14,24 +18,88 @@ import { notify } from '../components/Toast';
 const Settings = () => {
     const { user, setUser } = useAppContext();
     const { language } = useLanguage();
-    if (!user) return null;
+    const navigate = useNavigate();
 
     const [activeTab, setActiveTab] = useState('profile');
     const [showSuccess, setShowSuccess] = useState(false);
+    const [saving, setSaving] = useState(false);
 
-    // Form states
-    const [firstName, setFirstName] = useState(user.name?.split(' ')[0] || '');
-    const [lastName, setLastName] = useState(user.name?.split(' ')[1] || '');
-    const [email, setEmail] = useState(user.email || '');
-    const [phone, setPhone] = useState(user.phone || '+3246001020304');
-    const [dob, setDob] = useState(user.dob || '01/01/1990');
+    // Form states (guarded so hooks are always called in the same order)
+    const [firstName, setFirstName] = useState(user?.name?.split(' ')[0] || '');
+    const [lastName, setLastName] = useState(user?.name?.split(' ')[1] || '');
+    const [email, setEmail] = useState(user?.email || '');
+    const [phone, setPhone] = useState(user?.phone || '');
+    const [dob, setDob] = useState(user?.dob || '');
+    const [currentPin, setCurrentPin] = useState('');
+    const [newPin, setNewPin] = useState('');
+    const [confirmPin, setConfirmPin] = useState('');
+
+    if (!user) return null;
     const bankDetails = getBankDetails(user);
 
-    const handleSave = (e) => {
+    const handleSave = async (e) => {
         e.preventDefault();
-        setUser({ ...user, name: `${firstName} ${lastName}`, email, phone, dob });
-        setShowSuccess(true);
-        setTimeout(() => setShowSuccess(false), 2500);
+        if (saving) return;
+        setSaving(true);
+        try {
+            const trimmedEmail = email.trim();
+            const emailChanged = trimmedEmail && trimmedEmail.toLowerCase() !== (user.email || '').toLowerCase();
+            if (emailChanged && auth.currentUser) {
+                await updateEmail(auth.currentUser, trimmedEmail);
+            }
+            const fullName = `${firstName} ${lastName}`.trim();
+            await updateDoc(doc(db, 'users', user.id), {
+                name: fullName,
+                firstName,
+                lastName,
+                email: trimmedEmail,
+                phone,
+                dob
+            });
+            setUser({ ...user, name: fullName, firstName, lastName, email: trimmedEmail, phone, dob });
+            setShowSuccess(true);
+            setTimeout(() => setShowSuccess(false), 2500);
+        } catch (err) {
+            console.error('Profile save failed:', err);
+            notify.error(t('settings.form.saveFailed', language));
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleChangePin = async (e) => {
+        e.preventDefault();
+        if (user.pin && String(currentPin) !== String(user.pin)) {
+            return notify.error(t('settings.pin.currentInvalid', language));
+        }
+        if (!/^\d{4}$/.test(newPin)) {
+            return notify.error(t('settings.pin.format', language));
+        }
+        if (newPin !== confirmPin) {
+            return notify.error(t('settings.pin.mismatch', language));
+        }
+        try {
+            await updateDoc(doc(db, 'users', user.id), { pin: newPin });
+            setUser({ ...user, pin: newPin });
+            setCurrentPin('');
+            setNewPin('');
+            setConfirmPin('');
+            notify.success(t('settings.pin.updated', language));
+        } catch (err) {
+            console.error('PIN update failed:', err);
+            notify.error(t('settings.form.saveFailed', language));
+        }
+    };
+
+    const handlePasswordReset = async () => {
+        if (!user?.email) return;
+        try {
+            await sendPasswordResetEmail(auth, user.email);
+            notify.success(t('settings.security.password.sent', language));
+        } catch (err) {
+            console.error('Password reset failed:', err);
+            notify.error(t('settings.security.password.error', language));
+        }
     };
 
     const copyToClipboard = (text) => {
@@ -66,7 +134,7 @@ const Settings = () => {
                                     </button>
                                 </div>
                                 <h3 style={{ color: 'white', fontSize: '20px', fontWeight: 700, marginBottom: '4px' }}>{firstName} {lastName}</h3>
-                                <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: '13px' }}>{t('settings.accountLabel', language, { number: user.accountNumber || '85979175073' })}</p>
+                                <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: '13px' }}>{t('settings.accountLabel', language, { number: user.accountNumber || '—' })}</p>
                                 
                                 <div style={{ position: 'absolute', bottom: 0, left: 0, width: '100%', height: '20px', overflow: 'hidden', lineHeight: 0 }}>
                                     <svg viewBox="0 0 500 150" preserveAspectRatio="none" style={{height: '100%', width: '100%'}}>
@@ -114,7 +182,7 @@ const Settings = () => {
                             <p style={{ fontSize: '14px', color: '#64748B', lineHeight: '1.6', marginBottom: '24px' }}>
                                 {t('settings.help.text', language)}
                             </p>
-                            <button style={{ color: '#0EA5E9', background: 'none', border: 'none', padding: 0, fontSize: '15px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <button onClick={() => navigate('/support')} style={{ color: '#0EA5E9', background: 'none', border: 'none', padding: 0, fontSize: '15px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
                                 {t('settings.help.button', language)} <ChevronRight size={18} />
                             </button>
                         </div>
@@ -142,12 +210,12 @@ const Settings = () => {
                                             <div style={{ position: 'absolute', left: '16px', color: '#94A3B8' }}>#</div>
                                             <input 
                                                 readOnly 
-                                                value={user.accountNumber || '85979175073'} 
+                                                value={user.accountNumber || '—'} 
                                                 style={{ width: '100%', padding: '16px 48px', borderRadius: '12px', border: '1px solid #E2E8F0', background: '#F8FAFC', fontSize: '15px', fontWeight: 600, color: '#1E293B' }} 
                                             />
                                             <button 
                                                 type="button"
-                                                onClick={() => copyToClipboard(user.accountNumber || '85979175073')}
+                                                onClick={() => copyToClipboard(user.accountNumber || '—')}
                                                 style={{ position: 'absolute', right: '16px', background: 'none', border: 'none', cursor: 'pointer', color: '#94A3B8' }}
                                             >
                                                 <Copy size={18} />
@@ -161,7 +229,7 @@ const Settings = () => {
                                     <InputGroup label={t('settings.form.phone', language)} icon={<Phone size={18} color="#94A3B8" />} value={phone} onChange={setPhone} />
 
                                     <div style={{ marginTop: '16px', display: 'flex', justifyContent: 'flex-end' }}>
-                                        <button type="submit" style={{ width: '100%', maxWidth: '280px', padding: '16px 32px', background: '#0EA5E9', color: 'white', border: 'none', borderRadius: '12px', fontWeight: 700, fontSize: '15px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', boxShadow: '0 4px 12px rgba(14, 165, 233, 0.3)', transition: 'transform 0.2s' }}>
+                                        <button type="submit" disabled={saving} style={{ width: '100%', maxWidth: '280px', padding: '16px 32px', background: saving ? '#94A3B8' : '#0EA5E9', color: 'white', border: 'none', borderRadius: '12px', fontWeight: 700, fontSize: '15px', cursor: saving ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', boxShadow: '0 4px 12px rgba(14, 165, 233, 0.3)', transition: 'transform 0.2s' }}>
                                             {showSuccess ? <CheckCircle2 size={18} /> : <Save size={18} />}
                                             {showSuccess ? t('settings.form.saved', language) : t('settings.form.save', language)}
                                         </button>
@@ -213,6 +281,27 @@ const Settings = () => {
                             </div>
                         )}
 
+                        {activeTab === 'pin' && (
+                            <div style={{ animation: 'fadeIn 0.4s ease-out' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
+                                    <Lock size={20} color="#0EA5E9" />
+                                    <h3 style={{ fontSize: '20px', fontWeight: 800, color: '#1E293B' }}>{t('settings.nav.pin', language)}</h3>
+                                </div>
+                                <p style={{ color: '#64748B', fontSize: '14px', marginBottom: '32px' }}>{t('settings.pin.subtitle', language)}</p>
+
+                                <form onSubmit={handleChangePin} style={{ display: 'flex', flexDirection: 'column', gap: '24px', maxWidth: '420px' }}>
+                                    {user.pin && (
+                                        <InputGroup label={t('settings.pin.current', language)} icon={<Lock size={18} color="#94A3B8" />} value={currentPin} onChange={(v) => setCurrentPin(v.replace(/\D/g, '').slice(0, 4))} type="password" placeholder="••••" />
+                                    )}
+                                    <InputGroup label={t('settings.pin.new', language)} icon={<Lock size={18} color="#94A3B8" />} value={newPin} onChange={(v) => setNewPin(v.replace(/\D/g, '').slice(0, 4))} type="password" placeholder="••••" />
+                                    <InputGroup label={t('settings.pin.confirm', language)} icon={<Lock size={18} color="#94A3B8" />} value={confirmPin} onChange={(v) => setConfirmPin(v.replace(/\D/g, '').slice(0, 4))} type="password" placeholder="••••" />
+                                    <button type="submit" style={{ width: '100%', padding: '16px', background: '#0EA5E9', color: 'white', border: 'none', borderRadius: '12px', fontWeight: 700, fontSize: '15px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
+                                        <Save size={18} /> {t('settings.pin.save', language)}
+                                    </button>
+                                </form>
+                            </div>
+                        )}
+
                         {activeTab === 'security' && (
                             <div style={{ animation: 'fadeIn 0.4s ease-out' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
@@ -222,7 +311,7 @@ const Settings = () => {
                                 <p style={{ color: '#64748B', fontSize: '14px', marginBottom: '32px' }}>{t('settings.security.subtitle', language)}</p>
                                 
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-                                    <button style={{ padding: '20px', borderRadius: '16px', background: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
+                                    <button type="button" onClick={handlePasswordReset} style={{ padding: '20px', borderRadius: '16px', background: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                                             <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: 'white', display: 'flex', justifyContent: 'center', alignItems: 'center', color: '#0EA5E9' }}><Lock size={20} /></div>
                                             <div style={{ textAlign: 'left' }}><h4 style={{ fontWeight: 700, fontSize: '15px' }}>{t('settings.security.password.title', language)}</h4><p style={{ fontSize: '13px', color: '#64748B' }}>{t('settings.security.password.subtitle', language)}</p></div>

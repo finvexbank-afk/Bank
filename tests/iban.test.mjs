@@ -37,6 +37,14 @@ test('returns a neutral bank name when the French bank code is unknown', () => {
   assert.equal(info.bankName, null);
 });
 
+test('recognises a Finvex generated IBAN', () => {
+  const info = parseIban('FR7630006012340000000000184', 'fr');
+  assert.equal(info.status, 'valid');
+  assert.equal(info.bankCode, '30006');
+  assert.equal(info.branchCode, '01234');
+  assert.equal(info.bankName, 'Finvex Bank');
+});
+
 test('handles non-French IBANs without a bank table', () => {
   const info = parseIban('DE89370400440532013000', 'fr');
   assert.equal(info.status, 'valid');

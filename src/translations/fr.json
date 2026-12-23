@@ -1136,5 +1136,17 @@
   "transfer.speed.summary": "Mode",
   "transfer.summary.newBalance": "Nouveau solde",
   "transfer.quickFee": "Frais immédiats (1 %) : €{{fee}} · Total débité : €{{total}}",
-  "transfer.actions.confirm": "Confirmer"
+  "transfer.actions.confirm": "Confirmer",
+  "settings.form.saveFailed": "Impossible d'enregistrer les modifications. Réessayez.",
+  "settings.pin.subtitle": "Modifiez le code PIN à 4 chiffres qui sécurise vos virements.",
+  "settings.pin.current": "Code PIN actuel",
+  "settings.pin.new": "Nouveau code PIN",
+  "settings.pin.confirm": "Confirmer le nouveau code PIN",
+  "settings.pin.save": "Enregistrer le PIN",
+  "settings.pin.updated": "Code PIN mis à jour.",
+  "settings.pin.currentInvalid": "Code PIN actuel incorrect.",
+  "settings.pin.format": "Le code PIN doit contenir exactement 4 chiffres.",
+  "settings.pin.mismatch": "Les deux codes PIN ne correspondent pas.",
+  "settings.security.password.sent": "Un e-mail de réinitialisation du mot de passe a été envoyé.",
+  "settings.security.password.error": "Impossible d'envoyer l'e-mail de réinitialisation."
 }

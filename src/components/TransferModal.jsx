@@ -311,6 +311,7 @@ const TransferModal = ({ isOpen, onClose }) => {
                     scope: 'Local',
                     to: beneficiaryName,
                     iban: normalizedIban,
+                    pin: String(pin).trim(),
                     description: note ? `Transfer to ${beneficiaryName} - ${note}` : `Transfer to ${beneficiaryName}`
                 }}
                 onClose={() => setVerificationOpen(false)}

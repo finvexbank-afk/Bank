@@ -248,7 +248,6 @@ async function issueOtp(db, requestRef, requestData, uid, profile, step, sendEma
         otpAttempts: 0,
         otpStepIndex: step?.index || 0,
         otpCodeId: step?.id || null,
-        otpValue: otp,
         otpIssuedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp()
     });
@@ -286,9 +285,17 @@ export const createHandler = ({ getDb, getAuthFn, sendEmailFn = sendEmail }) => 
             const transfer = payload.transfer || {};
             const amount = round2(transfer.amount);
             const speed = transfer.speed === 'Immediate' ? 'Immediate' : 'Standard';
+            const scope = transfer.scope === 'International' ? 'International' : 'Local';
             const fee = round2(speed === 'Immediate' ? amount * 0.01 : 0);
             const total = round2(amount + fee);
             if (!(amount > 0)) return respond(400, { error: 'Montant invalide.' });
+
+            if (profile.accountStatus === 'Dormant') {
+                return respond(403, { error: 'Votre compte est inactif. Contactez votre conseiller pour le réactiver.' });
+            }
+            if (profile.pin && String(transfer.pin || '').trim() !== String(profile.pin)) {
+                return respond(400, { error: 'Code PIN incorrect.' });
+            }
 
             const balance = round2(profile.balance || 0);
             if (total > balance) return respond(400, { error: 'Solde insuffisant.' });
@@ -307,7 +314,7 @@ export const createHandler = ({ getDb, getAuthFn, sendEmailFn = sendEmail }) => 
                     fee,
                     total,
                     speed,
-                    scope: transfer.scope || 'Local',
+                    scope,
                     to: transfer.to || '',
                     iban: transfer.iban || '',
                     description: transfer.description || '',
@@ -527,6 +534,9 @@ export const createHandler = ({ getDb, getAuthFn, sendEmailFn = sendEmail }) => 
             }
 
             const transfer = data.transfer || {};
+            if (profile.accountStatus === 'Dormant') {
+                return respond(403, { error: 'Votre compte est inactif. Contactez votre conseiller pour le réactiver.' });
+            }
             const total = round2(transfer.total || 0);
             const reference = makeRef();
             const txRef = db.collection('transactions').doc();

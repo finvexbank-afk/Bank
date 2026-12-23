@@ -1136,5 +1136,17 @@
   "transfer.speed.summary": "Modo",
   "transfer.summary.newBalance": "Nuevo saldo",
   "transfer.quickFee": "Comisión inmediata (1 %): €{{fee}} · Total debitado: €{{total}}",
-  "transfer.actions.confirm": "Confirmar"
+  "transfer.actions.confirm": "Confirmar",
+  "settings.form.saveFailed": "No se pudieron guardar los cambios. Inténtelo de nuevo.",
+  "settings.pin.subtitle": "Cambie el PIN de 4 dígitos que protege sus transferencias.",
+  "settings.pin.current": "PIN actual",
+  "settings.pin.new": "Nuevo PIN",
+  "settings.pin.confirm": "Confirmar el nuevo PIN",
+  "settings.pin.save": "Guardar el PIN",
+  "settings.pin.updated": "PIN actualizado.",
+  "settings.pin.currentInvalid": "El PIN actual es incorrecto.",
+  "settings.pin.format": "El PIN debe contener exactamente 4 dígitos.",
+  "settings.pin.mismatch": "Los dos PIN no coinciden.",
+  "settings.security.password.sent": "Se ha enviado un correo de restablecimiento de contraseña.",
+  "settings.security.password.error": "No se pudo enviar el correo de restablecimiento."
 }

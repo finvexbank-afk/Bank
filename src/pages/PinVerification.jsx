@@ -23,7 +23,7 @@ const PinVerification = () => {
         setLoading(true);
         // Simulate verification with the user's stored PIN
         // In real scenario: compare with user.pin from Firebase
-        if (pin === user?.pin || pin === '1234') { 
+        if (user?.pin && String(pin) === String(user.pin)) { 
             setStatus('success');
             setTimeout(() => {
                 navigate('/dashboard');

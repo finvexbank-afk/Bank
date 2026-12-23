@@ -14,6 +14,7 @@ import { useNavigate } from 'react-router-dom';
 import { t } from '../translations';
 import { useLanguage } from '../contexts/LanguageContext';
 import { notify } from '../components/Toast';
+import { parseIban } from '../utils/iban';
 
 const InternationalTransfer = () => {
     const { user } = useAppContext();
@@ -36,12 +37,31 @@ const InternationalTransfer = () => {
         if (!formData.amount || !formData.beneficiaryName || !formData.pin) {
             return notify.error(t('intlTransfer.error.mandatory', language));
         }
+        if (!parseIban(formData.iban).valid) {
+            return notify.error(t('transfer.errors.invalidIban', language));
+        }
+        if (!/^\d{4}$/.test(String(formData.pin).trim())) {
+            return notify.error(t('transfer.errors.pinFormat', language));
+        }
+        if (user.pin && String(user.pin) !== String(formData.pin).trim()) {
+            return notify.error(t('transfer.errors.pinInvalid', language));
+        }
         const amountNum = parseFloat(formData.amount);
         const fee = formData.speed === 'Immediate' ? amountNum * 0.01 : 0;
         if (amountNum <= 0 || amountNum + fee > user.balance) {
             return notify.error(t('intlTransfer.error.insufficient', language));
         }
         setView('confirm');
+    };
+
+    const handleIbanChange = (value) => {
+        const info = parseIban(value, language);
+        setFormData((prev) => ({
+            ...prev,
+            iban: value,
+            country: prev.country || (info.valid && info.countryName ? info.countryName : prev.country),
+            bankName: prev.bankName || (info.valid && info.bankName ? info.bankName : prev.bankName)
+        }));
     };
 
     const handleConfirm = () => {
@@ -154,7 +174,7 @@ const InternationalTransfer = () => {
                                 <div className="intl-amount-box" style={{ background: '#F8FAFC', padding: '32px', borderRadius: '24px', border: '1px solid #F1F5F9', marginBottom: '48px' }}>
                                     <label style={labelStyle}>{t('intlTransfer.form.amountLabel', language)}</label>
                                     <div style={{ position: 'relative', marginBottom: '16px' }}><span style={{ position: 'absolute', left: '24px', top: '50%', transform: 'translateY(-50%)', fontSize: '36px', fontWeight: 900, color: '#1E293B' }}>€</span><input className="intl-amount-input" type="number" placeholder="0.00" value={formData.amount} onChange={e => setFormData({...formData, amount: e.target.value})} style={{ width: '100%', padding: '24px 80px 24px 60px', borderRadius: '16px', border: '2px solid #0EA5E9', fontSize: '42px', fontWeight: 900, background: 'white', outline: 'none' }} /><span style={{ position: 'absolute', right: '24px', top: '50%', transform: 'translateY(-50%)', fontSize: '24px', fontWeight: 700, color: '#94A3B8' }}>.00</span></div>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}><p style={{ fontSize: '14px', color: '#64748B', fontWeight: 600 }}>{t('intlTransfer.form.availableBalance', language, { amount: (user.balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2 }) })}</p><div style={{ display: 'flex', gap: '8px' }}>{['100', '500', '1000', 'max'].map(btn => (<button key={btn} onClick={() => setQuickAmount(btn)} style={{ padding: '8px 16px', background: '#F1F5F9', border: '1px solid #E2E8F0', borderRadius: '8px', fontSize: '13px', fontWeight: 800, cursor: 'pointer', textTransform: 'capitalize', color:'#475569' }}>{btn === 'max' ? t('intlTransfer.form.max', language) : `$${btn}`}</button>))}</div></div>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}><p style={{ fontSize: '14px', color: '#64748B', fontWeight: 600 }}>{t('intlTransfer.form.availableBalance', language, { amount: (user.balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2 }) })}</p><div style={{ display: 'flex', gap: '8px' }}>{['100', '500', '1000', 'max'].map(btn => (<button key={btn} onClick={() => setQuickAmount(btn)} style={{ padding: '8px 16px', background: '#F1F5F9', border: '1px solid #E2E8F0', borderRadius: '8px', fontSize: '13px', fontWeight: 800, cursor: 'pointer', textTransform: 'capitalize', color:'#475569' }}>{btn === 'max' ? t('intlTransfer.form.max', language) : `€${btn}`}</button>))}</div></div>
                                 </div>
                                 <div style={{ marginBottom: '40px' }}>
                                     <FormGroup label={t('intlTransfer.speed.title', language)}>
@@ -181,7 +201,7 @@ const InternationalTransfer = () => {
                                 </div>
                                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(400px, 100%), 1fr))', gap: '24px', marginBottom: '40px' }}><InputField icon={<User size={18}/>} label={t('intlTransfer.form.beneficiaryName.label', language)} placeholder={t('intlTransfer.form.beneficiaryName.placeholder', language)} value={formData.beneficiaryName} onChange={val => setFormData({...formData, beneficiaryName: val})} /><InputField icon={<Hash size={18}/>} label={t('intlTransfer.form.beneficiaryAccount.label', language)} placeholder={t('intlTransfer.form.beneficiaryAccount.placeholder', language)} value={formData.beneficiaryAccount} onChange={val => setFormData({...formData, beneficiaryAccount: val})} /><InputField icon={<Building size={18}/>} label={t('intlTransfer.form.bankName.label', language)} placeholder={t('intlTransfer.form.bankName.placeholder', language)} value={formData.bankName} onChange={val => setFormData({...formData, bankName: val})} /><InputField icon={<MapPin size={18}/>} label={t('intlTransfer.form.bankAddress.label', language)} placeholder={t('intlTransfer.form.bankAddress.placeholder', language)} value={formData.bankAddress} onChange={val => setFormData({...formData, bankAddress: val})} /></div>
                                 <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr', gap: '20px', marginBottom: '40px' }} className="grid-3-mobile"><FormGroup label={t('intlTransfer.form.accountType', language)}><div style={{ position: 'relative' }}><LayoutGrid size={18} style={{ ...fieldIconStyle }} /><select style={{ ...formSelectStyle, paddingLeft: '44px' }} value={formData.accountType} onChange={e => setFormData({...formData, accountType: e.target.value})}><option>Online Banking</option><option>Savings Account</option><option>Checking Account</option><option>Corporate Account</option></select></div></FormGroup><InputField icon={<Globe size={18}/>} label={t('intlTransfer.form.country.label', language)} placeholder={t('intlTransfer.form.country.placeholder', language)} value={formData.country} onChange={val => setFormData({...formData, country: val})} /><InputField icon={<Key size={18}/>} label={t('intlTransfer.form.swift.label', language)} placeholder={t('intlTransfer.form.swift.placeholder', language)} value={formData.swiftCode} onChange={val => setFormData({...formData, swiftCode: val})} /></div>
-                                <div style={{ marginBottom: '40px' }}><InputField icon={<CreditCard size={18}/>} label={t('intlTransfer.form.iban.label', language)} placeholder={t('intlTransfer.form.iban.placeholder', language)} value={formData.iban} onChange={val => setFormData({...formData, iban: val})} /><p style={{ fontSize: '11px', color: '#94A3B8', marginTop: '8px', fontWeight: 600 }}>{t('intlTransfer.form.iban.note', language)}</p></div>
+                                <div style={{ marginBottom: '40px' }}><InputField icon={<CreditCard size={18}/>} label={t('intlTransfer.form.iban.label', language)} placeholder={t('intlTransfer.form.iban.placeholder', language)} value={formData.iban} onChange={handleIbanChange} /><p style={{ fontSize: '11px', color: '#94A3B8', marginTop: '8px', fontWeight: 600 }}>{t('intlTransfer.form.iban.note', language)}</p>{formData.iban && (() => { const info = parseIban(formData.iban, language); if (info.status === 'valid') return <p style={{ fontSize: '12px', color: '#0369A1', marginTop: '6px', fontWeight: 700 }}>{t('transfer.iban.valid', language)}{info.bankName ? ` · ${info.bankName}` : ''}</p>; if (info.status === 'invalid') return <p style={{ fontSize: '12px', color: '#EF4444', marginTop: '6px', fontWeight: 700 }}>{t('transfer.iban.invalid', language)}</p>; return null; })()}</div>
                                 <div style={{ marginBottom: '40px' }}><FormGroup label={t('intlTransfer.form.pin.label', language)}><div style={{ position: 'relative' }}><Key size={18} style={{ ...fieldIconStyle }} /><input type={showPin ? "text" : "password"} placeholder={t('intlTransfer.form.pin.placeholder', language)} value={formData.pin} onChange={e => setFormData({...formData, pin: e.target.value})} style={{ ...inputStyle, paddingLeft: '44px', paddingRight: '48px' }} /><div onClick={() => setShowPin(!showPin)} style={{ position:'absolute', right:'16px', top:'50%', transform:'translateY(-50%)', cursor:'pointer', color:'#94A3B8' }}>{showPin ? <EyeOff size={18} /> : <Eye size={18} />}</div></div></FormGroup><p style={{ fontSize: '11px', color: '#94A3B8', marginTop: '8px', fontWeight: 600 }}>{t('intlTransfer.form.pin.note', language)}</p></div>
                                 <div style={{ marginBottom: '48px' }}><FormGroup label={t('intlTransfer.form.note.label', language)}><div style={{ position: 'relative' }}><MessageCircle size={18} style={{ position:'absolute', left:'16px', top:'16px', color:'#94A3B8' }} /><textarea placeholder={t('intlTransfer.form.note.placeholder', language)} value={formData.note} onChange={e => setFormData({...formData, note: e.target.value})} style={{ ...inputStyle, height: '100px', paddingLeft: '44px', paddingTop:'14px', resize:'none' }} /></div></FormGroup></div>
                                 <div style={{ background: '#F8FAFC', borderRadius: '20px', border: '1px solid #F1F5F9', marginBottom: '48px', overflow: 'hidden' }}><div style={{ padding: '20px 24px', borderBottom: '1px solid #F1F5F9', display: 'flex', alignItems: 'center', gap: '10px' }}><FileText size={18} color="#0EA5E9" /><h4 style={{ fontSize: '15px', fontWeight: 800, color: '#1E293B', margin: 0 }}>{t('intlTransfer.form.summary.title', language)}</h4></div><div style={{ padding: '24px' }}><SummaryRow label={t('intlTransfer.common.amount', language)} value={`€${amountNum.toLocaleString('en-US', { minimumFractionDigits: 2 })}`} /><SummaryRow label={t('intlTransfer.form.summary.speed', language)} value={speedLabel} /><SummaryRow label={t('intlTransfer.form.summary.fee', language)} value={formattedFee} /><div style={{ height: '1px', background: '#E2E8F0', margin: '16px 0' }}></div><SummaryRow label={t('intlTransfer.form.summary.total', language)} value={`€${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}`} isTotal /><SummaryRow label={t('intlTransfer.form.summary.newBalanceAfter', language)} value={`€${(user.balance - totalAmount).toLocaleString('en-US', { minimumFractionDigits: 2 })}`} /></div></div>
@@ -216,6 +236,7 @@ const InternationalTransfer = () => {
                     scope: 'International',
                     to: formData.beneficiaryName,
                     iban: formData.iban,
+                    pin: String(formData.pin).trim(),
                     description: `Wire to ${formData.beneficiaryName}`
                 }}
                 onClose={() => setVerificationOpen(false)}

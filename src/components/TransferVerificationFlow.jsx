@@ -7,7 +7,6 @@ import { useAppContext } from '../AppContext';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import { notify, ask } from './Toast';
-import { issueClientOtp } from '../utils/otpFallback';
 
 const RESEND_DELAY = 30;
 const PENDING_KEY = 'finvex_pending_transfer';
@@ -292,15 +291,9 @@ const TransferVerificationFlow = ({ open, transfer, resumeRequestId, onClose, on
         setError('');
         setPhase('issuing');
         try {
-            let result = null;
-            try {
-                result = await callTransferApi('issueOtpNotification', { requestId });
-            } catch {
-                // Older deployed backends do not have this action yet.
-            }
-            if (!result?.otpValue && !result?.otpDelivery) {
-                await issueClientOtp(requestId, user?.id, codeInfo);
-            }
+            // The OTP is always generated and hashed by the server: the client
+            // must never be able to mint its own code.
+            const result = await callTransferApi('issueOtpNotification', { requestId });
             setMaskedEmail(result?.maskedEmail || maskedEmail);
             setOtpDelivery('notification');
             setSeconds(RESEND_DELAY);

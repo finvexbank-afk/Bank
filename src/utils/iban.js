@@ -31,6 +31,12 @@ const FR_BANK_CODES = {
     '42559': 'Crédit Coopératif'
 };
 
+// Finvex accounts are generated with this exact bank/branch pair (see
+// utils/bankDetails.js). Matching both avoids mislabelling real bank IBANs that
+// happen to share the same 5-digit bank code.
+const FINVEX_BANK_CODE = '30006';
+const FINVEX_BRANCH_CODE = '01234';
+
 export const normalizeIban = (value) => String(value || '').replace(/[\s-]+/g, '').toUpperCase();
 
 export const formatIban = (value) => normalizeIban(value).replace(/(.{4})/g, '$1 ').trim();
@@ -112,7 +118,11 @@ export const parseIban = (value, language = 'fr') => {
         result.branchCode = raw.slice(9, 14);
         result.accountNumber = raw.slice(14, 25);
         result.ribKey = raw.slice(25, 27);
-        result.bankName = FR_BANK_CODES[result.bankCode] || null;
+        if (result.bankCode === FINVEX_BANK_CODE && result.branchCode === FINVEX_BRANCH_CODE) {
+            result.bankName = 'Finvex Bank';
+        } else {
+            result.bankName = FR_BANK_CODES[result.bankCode] || null;
+        }
     }
 
     return result;
