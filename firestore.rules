@@ -1,0 +1,162 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // ---------------------------------------------------------------------
+    // users
+    // A client can read and edit only their own profile, and only a safe set
+    // of fields: balance, role, transferCodes, kycStatus (except to 'Pending')
+    // and accountStatus (except to 'Restricted') can never be set from the
+    // browser. Money movements go through the serverless API (admin SDK).
+    // ---------------------------------------------------------------------
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.role == 'client'
+        && request.resource.data.balance == 0
+        && request.resource.data.accountStatus == 'Dormant'
+        && request.resource.data.kycStatus == 'Unverified'
+        && request.resource.data.limit <= 50000
+        && !('transferCodes' in request.resource.data);
+
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && request.auth.uid == userId
+        && changedKeys().hasOnly([
+          'name', 'firstName', 'lastName', 'middleName', 'username', 'email', 'phone', 'dob',
+          'beneficiaries', 'pin',
+          'iban', 'bic', 'bankName', 'bankAddress', 'bankCode', 'branchCode', 'ribKey',
+          'fullName', 'title', 'gender', 'zipcode', 'ssn', 'employmentType', 'otherEmployment',
+          'annualIncome', 'address', 'city', 'state', 'nationality',
+          'nextOfKinName', 'nextOfKinAddress', 'relationship', 'nextOfKinAge',
+          'kycStatus', 'accountStatus'
+        ])
+        && (!changedKeys().hasAny(['kycStatus']) || request.resource.data.kycStatus == 'Pending')
+        && (!changedKeys().hasAny(['accountStatus']) || request.resource.data.accountStatus == 'Restricted')
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------------------------------------------------------------------
+    // transactions
+    // Clients can read their own history and submit a deposit request
+    // (Pending credit). Status changes and refunds are server-only.
+    // ---------------------------------------------------------------------
+    match /transactions/{txId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.amount > 0
+        && request.resource.data.status == 'Pending';
+
+      allow update: if isAdmin();
+
+      allow delete: if isAdmin() || (
+        isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && resource.data.status in ['Failed', 'Rejected', 'Cancelled']
+      );
+    }
+
+    // ---------------------------------------------------------------------
+    // cards
+    // ---------------------------------------------------------------------
+    match /cards/{cardId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'Pending';
+
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && changedKeys().hasOnly(['status', 'updatedAt', 'history'])
+        && request.resource.data.status in ['Active', 'Frozen', 'Blocked']
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------------------------------------------------------------------
+    // loans
+    // ---------------------------------------------------------------------
+    match /loans/{loanId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'Pending';
+
+      allow update, delete: if isAdmin();
+    }
+
+    // ---------------------------------------------------------------------
+    // notifications
+    // A client sees only their own notifications; admins see the admin feed.
+    // ---------------------------------------------------------------------
+    match /notifications/{notifId} {
+      allow read: if isSignedIn() && (
+        resource.data.userId == request.auth.uid
+        || (resource.data.audience == 'admin' && isAdmin())
+      );
+
+      allow create: if isSignedIn() && (
+        request.resource.data.userId == request.auth.uid
+        || (request.resource.data.audience == 'admin' && request.resource.data.clientId == request.auth.uid)
+      );
+
+      allow update: if isAdmin() || (
+        isSignedIn() && (
+          (resource.data.userId == request.auth.uid
+            && request.resource.data.userId == request.auth.uid
+            && changedKeys().hasOnly(['read', 'title', 'body', 'type', 'reference', 'requestId', 'createdAt', 'audience']))
+          || (resource.data.audience == 'admin'
+            && resource.data.clientId == request.auth.uid
+            && request.resource.data.audience == 'admin'
+            && changedKeys().hasOnly(['read', 'title', 'body', 'type', 'reference', 'requestId', 'createdAt', 'clientId', 'clientName']))
+        )
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------------------------------------------------------------------
+    // transferCodes (global codes) — admin only.
+    // transferRequests (codes, OTP hash) — admin read only; written by the
+    // serverless function through the admin SDK, which bypasses these rules.
+    // ---------------------------------------------------------------------
+    match /transferCodes/{codeId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /transferRequests/{requestId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Everything else is denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

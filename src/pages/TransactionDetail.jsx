@@ -8,8 +8,7 @@ import MainLayout from '../components/MainLayout';
 import { useAppContext } from '../AppContext';
 import { db } from '../firebase';
 import {
-    doc, getDoc, updateDoc, deleteDoc, collection, addDoc,
-    increment, serverTimestamp
+    doc, getDoc, deleteDoc, collection, addDoc, serverTimestamp
 } from 'firebase/firestore';
 import { t } from '../translations';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -162,20 +161,10 @@ const TransactionDetail = () => {
         if (!confirmedCancel) return;
         setBusy(true);
         try {
-            const txRef = doc(db, 'transactions', id);
-            const snap = await getDoc(txRef);
-            if (!snap.exists() || !isPendingStatus(snap.data().status)) {
-                throw new Error(t('txDetail.statusChanged', language));
-            }
-            const refund = Math.abs(Number(transaction.amount) || 0);
-            await updateDoc(txRef, {
-                status: 'Cancelled',
-                cancelledAt: serverTimestamp(),
-                cancelledBy: user.id
-            });
-            if (refund > 0) {
-                await updateDoc(doc(db, 'users', user.id), { balance: increment(refund) });
-            }
+            // Cancellation and refund are performed atomically by the server so
+            // the balance can never be credited from the browser.
+            const result = await callTransferApi('cancelTransaction', { transactionId: id });
+            const refund = Number(result?.refund ?? Math.abs(Number(transaction.amount) || 0));
             await notifyUser(
                 t('txDetail.cancelledTitle', language),
                 t('txDetail.cancelledNotice', language, { amount: formatMoney(refund) })

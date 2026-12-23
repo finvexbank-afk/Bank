@@ -3,7 +3,6 @@ import { auth, db } from './firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, onSnapshot, collection, query, where, orderBy, updateDoc } from 'firebase/firestore';
 import { getBankFieldsForFirestore } from './utils/bankDetails';
-import { createDefaultClientCodes } from './utils/transferCodes';
 import { callTransferApi } from './utils/transferApi';
 
 const AppContext = createContext();
@@ -77,14 +76,12 @@ export const AppProvider = ({ children }) => {
         }
     }, [userAuth]);
 
-    // Backfill banking details and transfer codes for older client accounts.
+    // Backfill banking details for older client accounts. Transfer codes are
+    // owned by the admin and are never written from the client.
     useEffect(() => {
         if (!userAuth || !user || user.role !== 'client') return;
         const patch = {};
         if (!user.iban) Object.assign(patch, getBankFieldsForFirestore(user));
-        if (!Array.isArray(user.transferCodes) || user.transferCodes.length === 0) {
-            patch.transferCodes = createDefaultClientCodes('en');
-        }
         if (Object.keys(patch).length === 0) return;
         updateDoc(doc(db, 'users', userAuth.uid), patch)
             .catch((err) => console.error('Account backfill error:', err));
