@@ -1,6 +1,6 @@
 {
   "en": {
-    "transfer.local.title": "Local Transfer",
+    "transfer.local.title": "Fast Local Transfer",
     "transfer.close": "Close",
     "transfer.step": "Step {{step}} of {{total}}",
     "transfer.amount.label": "Transfer amount (EUR)",
@@ -30,7 +30,7 @@
     "transactions.speed.standard": "Standard"
   },
   "fr": {
-    "transfer.local.title": "Virement local",
+    "transfer.local.title": "Virement Local Rapide",
     "transfer.close": "Fermer",
     "transfer.step": "Étape {{step}} sur {{total}}",
     "transfer.amount.label": "Montant du virement (EUR)",
@@ -60,7 +60,7 @@
     "transactions.speed.standard": "Standard"
   },
   "es": {
-    "transfer.local.title": "Transferencia local",
+    "transfer.local.title": "Transferencia Local Rápida",
     "transfer.close": "Cerrar",
     "transfer.step": "Paso {{step}} de {{total}}",
     "transfer.amount.label": "Importe de la transferencia (EUR)",
@@ -90,7 +90,7 @@
     "transactions.speed.standard": "Estándar"
   },
   "de": {
-    "transfer.local.title": "Inlandsüberweisung",
+    "transfer.local.title": "Schnelle lokale Überweisung",
     "transfer.close": "Schließen",
     "transfer.step": "Schritt {{step}} von {{total}}",
     "transfer.amount.label": "Überweisungsbetrag (EUR)",
