@@ -2,6 +2,7 @@ import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { createHash, randomInt } from 'node:crypto';
+import { hashPin, isPinFormat, makePinSalt, verifyPinHash } from './secrets.mjs';
 
 const headers = {
     'Access-Control-Allow-Origin': '*',
@@ -138,8 +139,33 @@ const publicStep = (step, index, total) => ({
     total
 });
 
-async function selectCodes(db, profile) {
-    const clientCodes = Array.isArray(profile.transferCodes) ? profile.transferCodes : [];
+// The PIN hash and the client confirmation codes live in `userSecrets/{uid}`,
+// a collection the client cannot read. Legacy fields (`pin`, `transferCodes`)
+// on the user document are only read as a fallback until the migration runs.
+async function getSecrets(db, uid, profile = {}) {
+    const snap = await db.collection('userSecrets').doc(uid).get();
+    const data = snap.exists ? snap.data() : {};
+    return {
+        pinSalt: data.pinSalt || '',
+        pinHash: data.pinHash || '',
+        legacyPin: profile.pin ? String(profile.pin).trim() : '',
+        transferCodes: Array.isArray(data.transferCodes)
+            ? data.transferCodes
+            : (Array.isArray(profile.transferCodes) ? profile.transferCodes : [])
+    };
+}
+
+function pinMatches(secrets, submitted) {
+    if (secrets.pinHash && secrets.pinSalt) {
+        return verifyPinHash(submitted, secrets.pinSalt, secrets.pinHash);
+    }
+    if (secrets.legacyPin) return String(submitted ?? '').trim() === secrets.legacyPin;
+    return true; // No PIN configured yet.
+}
+
+async function selectCodes(db, profile, secrets = null) {
+    const source = secrets ? secrets.transferCodes : profile.transferCodes;
+    const clientCodes = Array.isArray(source) ? source : [];
     const activeClientCodes = clientCodes.filter((code) => code.enabled !== false && code.value);
     if (activeClientCodes.length) return activeClientCodes.map(toStep);
 
@@ -177,9 +203,9 @@ export function findLiveRequiresOtp(liveSteps, step, index) {
     return byIndex ? isTrue(byIndex.requiresOtp) : !!step.requiresOtp;
 }
 
-async function resolveRequiresOtp(db, profile, step, index) {
+async function resolveRequiresOtp(db, profile, secrets, step, index) {
     if (!step) return false;
-    const liveSteps = await selectCodes(db, profile);
+    const liveSteps = await selectCodes(db, profile, secrets);
     return findLiveRequiresOtp(liveSteps, step, index);
 }
 
@@ -281,6 +307,37 @@ export const createHandler = ({ getDb, getAuthFn, sendEmailFn = sendEmail }) => 
 
         const { uid, profile } = await getCaller(db, idToken, getAuthFn());
 
+        if (action === 'setPin') {
+            const newPin = String(payload.newPin ?? '').trim();
+            const currentPin = String(payload.currentPin ?? '').trim();
+            if (!isPinFormat(newPin)) return respond(400, { error: 'Le code PIN doit contenir 4 chiffres.' });
+
+            const secrets = await getSecrets(db, uid, profile);
+            const hasPin = Boolean((secrets.pinHash && secrets.pinSalt) || secrets.legacyPin);
+            if (hasPin && !pinMatches(secrets, currentPin)) {
+                return respond(400, { error: 'Code PIN actuel incorrect.' });
+            }
+
+            const pinSalt = makePinSalt();
+            const pinHash = hashPin(newPin, pinSalt);
+            await db.collection('userSecrets').doc(uid).set({
+                pinSalt,
+                pinHash,
+                updatedAt: FieldValue.serverTimestamp()
+            }, { merge: true });
+            // Keep only a non-sensitive indicator on the readable profile.
+            await db.collection('users').doc(uid).update({ hasPin: true, pin: FieldValue.delete() });
+            return respond(200, { success: true });
+        }
+
+        if (action === 'verifyPin') {
+            const secrets = await getSecrets(db, uid, profile);
+            if (!pinMatches(secrets, payload.pin)) {
+                return respond(400, { error: 'Code PIN incorrect.' });
+            }
+            return respond(200, { valid: true });
+        }
+
         if (action === 'initiate') {
             const transfer = payload.transfer || {};
             const amount = round2(transfer.amount);
@@ -293,14 +350,16 @@ export const createHandler = ({ getDb, getAuthFn, sendEmailFn = sendEmail }) => 
             if (profile.accountStatus === 'Dormant') {
                 return respond(403, { error: 'Votre compte est inactif. Contactez votre conseiller pour le réactiver.' });
             }
-            if (profile.pin && String(transfer.pin || '').trim() !== String(profile.pin)) {
+
+            const secrets = await getSecrets(db, uid, profile);
+            if (!pinMatches(secrets, transfer.pin)) {
                 return respond(400, { error: 'Code PIN incorrect.' });
             }
 
             const balance = round2(profile.balance || 0);
             if (total > balance) return respond(400, { error: 'Solde insuffisant.' });
 
-            const steps = await selectCodes(db, profile);
+            const steps = await selectCodes(db, profile, secrets);
             if (steps.length === 0) return respond(400, { error: 'Aucun code de confirmation actif n\'est configuré.' });
 
             const ref = db.collection('transferRequests').doc();
@@ -359,7 +418,8 @@ export const createHandler = ({ getDb, getAuthFn, sendEmailFn = sendEmail }) => 
 
             await ref.update({ codeAttempts: 0, codeVerifiedAt: FieldValue.serverTimestamp() });
 
-            const requiresOtp = await resolveRequiresOtp(db, profile, step, index);
+            const secrets = await getSecrets(db, uid, profile);
+            const requiresOtp = await resolveRequiresOtp(db, profile, secrets, step, index);
             if (requiresOtp) {
                 const result = await issueOtp(db, ref, data, uid, profile, { ...step, index }, sendEmailFn);
                 return respond(200, {
@@ -720,7 +780,12 @@ export const createHandler = ({ getDb, getAuthFn, sendEmailFn = sendEmail }) => 
             const target = targetSnap.data();
             if (!target.email) return respond(400, { error: 'Ce client n\'a pas d\'adresse e-mail.' });
 
-            const existingCodes = Array.isArray(target.transferCodes) ? target.transferCodes : [];
+            const secretsRef = db.collection('userSecrets').doc(targetUid);
+            const secretsSnap = await secretsRef.get();
+            const secretData = secretsSnap.exists ? secretsSnap.data() : {};
+            const existingCodes = Array.isArray(secretData.transferCodes)
+                ? secretData.transferCodes
+                : (Array.isArray(target.transferCodes) ? target.transferCodes : []);
             let code;
 
             if (payload.codeId) {
@@ -738,7 +803,7 @@ export const createHandler = ({ getDb, getAuthFn, sendEmailFn = sendEmail }) => 
                     order: existingCodes.length,
                     createdAt: new Date().toISOString()
                 };
-                await targetRef.update({ transferCodes: [...existingCodes, code] });
+                await secretsRef.set({ transferCodes: [...existingCodes, code] }, { merge: true });
             }
 
             const sent = await sendEmailFn({
@@ -782,7 +847,11 @@ export const createHandler = ({ getDb, getAuthFn, sendEmailFn = sendEmail }) => 
             const targetSnap = await targetRef.get();
             if (!targetSnap.exists) return respond(404, { error: 'Client introuvable.' });
             const target = targetSnap.data();
-            const codes = Array.isArray(target.transferCodes) ? target.transferCodes : [];
+            const secretSnap = await db.collection('userSecrets').doc(targetUid).get();
+            const secretData = secretSnap.exists ? secretSnap.data() : {};
+            const codes = Array.isArray(secretData.transferCodes)
+                ? secretData.transferCodes
+                : (Array.isArray(target.transferCodes) ? target.transferCodes : []);
             const code = codes.find((item) => item.id === codeId);
             if (!code) return respond(404, { error: 'Code client introuvable.' });
 

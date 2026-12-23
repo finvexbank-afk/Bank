@@ -14,6 +14,7 @@ import { getBankDetails, downloadRIB } from '../utils/bankDetails';
 import { t } from '../translations';
 import { useLanguage } from '../contexts/LanguageContext';
 import { notify } from '../components/Toast';
+import { callTransferApi } from '../utils/transferApi';
 
 const Settings = () => {
     const { user, setUser } = useAppContext();
@@ -69,7 +70,7 @@ const Settings = () => {
 
     const handleChangePin = async (e) => {
         e.preventDefault();
-        if (user.pin && String(currentPin) !== String(user.pin)) {
+        if (user.hasPin && !/^\d{4}$/.test(currentPin)) {
             return notify.error(t('settings.pin.currentInvalid', language));
         }
         if (!/^\d{4}$/.test(newPin)) {
@@ -79,15 +80,22 @@ const Settings = () => {
             return notify.error(t('settings.pin.mismatch', language));
         }
         try {
-            await updateDoc(doc(db, 'users', user.id), { pin: newPin });
-            setUser({ ...user, pin: newPin });
+            // The PIN is verified and hashed server-side; it is never stored in
+            // the client-readable profile.
+            await callTransferApi('setPin', { currentPin, newPin });
+            setUser({ ...user, hasPin: true });
             setCurrentPin('');
             setNewPin('');
             setConfirmPin('');
             notify.success(t('settings.pin.updated', language));
         } catch (err) {
             console.error('PIN update failed:', err);
-            notify.error(t('settings.form.saveFailed', language));
+            const message = err?.message || '';
+            if (message.includes('actuel')) {
+                notify.error(t('settings.pin.currentInvalid', language));
+            } else {
+                notify.error(message || t('settings.form.saveFailed', language));
+            }
         }
     };
 
@@ -290,7 +298,7 @@ const Settings = () => {
                                 <p style={{ color: '#64748B', fontSize: '14px', marginBottom: '32px' }}>{t('settings.pin.subtitle', language)}</p>
 
                                 <form onSubmit={handleChangePin} style={{ display: 'flex', flexDirection: 'column', gap: '24px', maxWidth: '420px' }}>
-                                    {user.pin && (
+                                    {user.hasPin && (
                                         <InputGroup label={t('settings.pin.current', language)} icon={<Lock size={18} color="#94A3B8" />} value={currentPin} onChange={(v) => setCurrentPin(v.replace(/\D/g, '').slice(0, 4))} type="password" placeholder="••••" />
                                     )}
                                     <InputGroup label={t('settings.pin.new', language)} icon={<Lock size={18} color="#94A3B8" />} value={newPin} onChange={(v) => setNewPin(v.replace(/\D/g, '').slice(0, 4))} type="password" placeholder="••••" />

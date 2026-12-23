@@ -1,6 +1,7 @@
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
+import { hashPin, isPinFormat, makePinSalt } from './secrets.mjs';
 
 const headers = {
     'Access-Control-Allow-Origin': '*',
@@ -67,15 +68,36 @@ export const handler = async (event) => {
                 }
                 throw error;
             }
-            const { password: _ignored, ...safeProfile } = profile;
+            const {
+                password: _ignored,
+                pin: rawPin,
+                transferCodes: rawCodes,
+                ...safeProfile
+            } = profile;
+            const pin = String(rawPin ?? '').trim();
+            const hasPin = isPinFormat(pin);
             await firestore.doc(`users/${created.uid}`).set({
                 ...safeProfile,
                 uid: created.uid,
                 email: userEmail,
                 role: 'client',
                 balance: Number(profile.balance) || 0,
+                hasPin,
                 createdAt: new Date().toISOString()
             });
+
+            const secret = {};
+            if (hasPin) {
+                const pinSalt = makePinSalt();
+                secret.pinSalt = pinSalt;
+                secret.pinHash = hashPin(pin, pinSalt);
+            }
+            if (Array.isArray(rawCodes) && rawCodes.length) {
+                secret.transferCodes = rawCodes;
+            }
+            if (Object.keys(secret).length) {
+                await firestore.doc(`userSecrets/${created.uid}`).set(secret);
+            }
             return respond(200, { success: true, uid: created.uid });
         }
 
@@ -90,6 +112,24 @@ export const handler = async (event) => {
                 if (error.code !== 'auth/user-not-found') throw error;
             }
             await firestore.doc(`users/${uid}`).delete();
+            await firestore.doc(`userSecrets/${uid}`).delete();
+            return respond(200, { success: true });
+        }
+
+        if (action === 'setPin') {
+            const pin = String(payload.pin ?? '').trim();
+            if (!isPinFormat(pin)) {
+                return respond(400, { error: 'Le code PIN doit contenir 4 chiffres.' });
+            }
+            const target = await firestore.doc(`users/${uid}`).get();
+            if (!target.exists) return respond(404, { error: 'Client introuvable.' });
+            const pinSalt = makePinSalt();
+            await firestore.doc(`userSecrets/${uid}`).set({
+                pinSalt,
+                pinHash: hashPin(pin, pinSalt),
+                updatedAt: new Date().toISOString()
+            }, { merge: true });
+            await firestore.doc(`users/${uid}`).update({ hasPin: true });
             return respond(200, { success: true });
         }
 

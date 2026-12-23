@@ -37,7 +37,16 @@ class MockDocRef {
   async update(data) {
     const bucket = this.store[this.collectionName];
     if (!bucket[this.id]) throw new Error(`Missing document ${this.collectionName}/${this.id}`);
-    bucket[this.id] = { ...bucket[this.id], ...data };
+    const next = { ...bucket[this.id] };
+    for (const [key, value] of Object.entries(data)) {
+      // Emulate Firestore field transforms such as FieldValue.delete().
+      if (value && typeof value === 'object' && /Transform$/.test(value.constructor?.name || '')) {
+        delete next[key];
+      } else {
+        next[key] = value;
+      }
+    }
+    bucket[this.id] = next;
   }
 }
 
@@ -107,9 +116,13 @@ function setup({ emailSent = true } = {}) {
     users: {
       'user-1': {
         id: 'user-1', name: 'Jean Client', email: 'jean@example.com', role: 'client',
-        balance: 1000, transferCodes: createClientCodes()
+        balance: 1000
       },
       'admin-1': { id: 'admin-1', name: 'Admin', email: 'admin@example.com', role: 'admin', balance: 0 }
+    },
+    // PIN hash and per-client codes are server-owned, never on the user doc.
+    userSecrets: {
+      'user-1': { transferCodes: createClientCodes() }
     },
     transferRequests: {},
     transferCodes: {},
@@ -154,7 +167,7 @@ test('end-to-end: OTP enabled after the transfer started blocks finalization unt
   assert.equal(initiated.body.code.label, 'Code 1');
 
   // The admin enables OTP on code 3 after the request snapshot was created.
-  store.users['user-1'].transferCodes[2].requiresOtp = true;
+  store.userSecrets['user-1'].transferCodes[2].requiresOtp = true;
 
   // Go through codes 1 and 2 normally.
   const step2 = await call('verifyCode', { requestId, codeValue: 'AAAA-1111' });
@@ -205,7 +218,7 @@ test('end-to-end: OTP enabled after the transfer started blocks finalization unt
 
 test('end-to-end: OTP is delivered in a notification when email is unavailable', async () => {
   const { store, call, notifications } = setup({ emailSent: false });
-  store.users['user-1'].transferCodes[0].requiresOtp = true;
+  store.userSecrets['user-1'].transferCodes[0].requiresOtp = true;
 
   const initiated = await call('initiate', { transfer: { amount: 50, to: 'Paul' } });
   const requestId = initiated.body.requestId;
@@ -237,6 +250,40 @@ test('end-to-end: admin can send the confirmation code via notification with the
   assert.equal(notification.userId, 'user-1');
   assert.equal(notification.audience, 'client');
   assert.ok(notification.body.includes('CCCC-3333'));
+});
+
+test('end-to-end: PIN is hashed in userSecrets and checked server-side on initiate', async () => {
+  const { store, call } = setup();
+
+  const set = await call('setPin', { newPin: '4821' });
+  assert.equal(set.status, 200);
+  const secret = store.userSecrets['user-1'];
+  assert.ok(secret.pinHash);
+  assert.ok(secret.pinSalt);
+  assert.notEqual(secret.pinHash, '4821');
+  assert.equal(store.users['user-1'].pin, undefined);
+  assert.equal(store.users['user-1'].hasPin, true);
+
+  const wrong = await call('initiate', { transfer: { amount: 10, to: 'Marie', pin: '0000' } });
+  assert.equal(wrong.status, 400);
+  assert.equal(wrong.body.error, 'Code PIN incorrect.');
+
+  const missing = await call('initiate', { transfer: { amount: 10, to: 'Marie' } });
+  assert.equal(missing.status, 400);
+
+  const ok = await call('initiate', { transfer: { amount: 10, to: 'Marie', pin: '4821' } });
+  assert.equal(ok.status, 200);
+
+  // Changing the PIN requires the current one.
+  const badChange = await call('setPin', { currentPin: '1111', newPin: '9999' });
+  assert.equal(badChange.status, 400);
+  const goodChange = await call('setPin', { currentPin: '4821', newPin: '9999' });
+  assert.equal(goodChange.status, 200);
+
+  const verifyOld = await call('verifyPin', { pin: '4821' });
+  assert.equal(verifyOld.status, 400);
+  const verifyNew = await call('verifyPin', { pin: '9999' });
+  assert.equal(verifyNew.status, 200);
 });
 
 test('end-to-end: email delivery notification also contains the real code value', async () => {

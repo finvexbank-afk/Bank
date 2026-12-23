@@ -53,7 +53,6 @@ const TransferModal = ({ isOpen, onClose }) => {
             if (!ibanInfo.valid) return setError(t('transfer.errors.invalidIban', language));
             if (!Number.isFinite(numericAmount) || numericAmount <= 0) return setError(t('transfer.errors.invalidAmount', language));
             if (!/^\d{4}$/.test(String(pin).trim())) return setError(t('transfer.errors.pinFormat', language));
-            if (user?.pin && String(user.pin) !== String(pin).trim()) return setError(t('transfer.errors.pinInvalid', language));
             if (total > balance) return setError(t('transfer.errors.insufficient', language));
             setStep(1);
         } else if (step === 1) {

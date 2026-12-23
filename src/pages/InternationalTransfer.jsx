@@ -43,9 +43,6 @@ const InternationalTransfer = () => {
         if (!/^\d{4}$/.test(String(formData.pin).trim())) {
             return notify.error(t('transfer.errors.pinFormat', language));
         }
-        if (user.pin && String(user.pin) !== String(formData.pin).trim()) {
-            return notify.error(t('transfer.errors.pinInvalid', language));
-        }
         const amountNum = parseFloat(formData.amount);
         const fee = formData.speed === 'Immediate' ? amountNum * 0.01 : 0;
         if (amountNum <= 0 || amountNum + fee > user.balance) {

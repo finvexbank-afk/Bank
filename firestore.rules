@@ -34,12 +34,19 @@ service cloud.firestore {
       allow create: if isOwner(userId)
         && request.resource.data.get('role', '') == 'client'
         && request.resource.data.get('balance', 0) == 0
-        && !('transferCodes' in request.resource.data);
+        && !('transferCodes' in request.resource.data)
+        && !('pin' in request.resource.data)
+        && !('pinHash' in request.resource.data);
 
       allow update: if isAdmin() || (isOwner(userId)
         && request.resource.data.get('role', '') == resource.data.get('role', '')
         && request.resource.data.get('balance', 0) == resource.data.get('balance', 0)
+        // PIN and confirmation codes are server-owned (userSecrets): a client
+        // can never set, change or add them on their profile.
+        && request.resource.data.get('pin', null) == resource.data.get('pin', null)
         && request.resource.data.get('transferCodes', null) == resource.data.get('transferCodes', null)
+        && !('pinHash' in request.resource.data)
+        && request.resource.data.get('hasPin', null) == resource.data.get('hasPin', null)
         // A client may submit KYC (kycStatus -> Pending) and become Restricted,
         // but can never self-approve (Verified/Active is admin-only).
         && request.resource.data.get('accountStatus', null) in [resource.data.get('accountStatus', null), 'Restricted']
@@ -104,6 +111,12 @@ service cloud.firestore {
       allow update: if isAdmin() || isNotificationOwner();
 
       allow delete: if isAdmin();
+    }
+
+    // Server-owned secrets: PIN hash and per-client confirmation codes. Clients
+    // can never read or write these documents; only the server and admins do.
+    match /userSecrets/{userId} {
+      allow read, write: if isAdmin();
     }
 
     // Owned by the bank: the client never reads or writes these directly.

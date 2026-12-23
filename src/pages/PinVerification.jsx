@@ -5,6 +5,7 @@ import { useAppContext } from '../AppContext';
 import LanguageSelector from '../components/LanguageSelector';
 import { t } from '../translations';
 import { useLanguage } from '../contexts/LanguageContext';
+import { callTransferApi } from '../utils/transferApi';
 
 const PinVerification = () => {
     const navigate = useNavigate();
@@ -19,20 +20,23 @@ const PinVerification = () => {
         if (!user) navigate('/auth');
     }, [user, navigate]);
 
-    const handleVerifyPin = () => {
+    const handleVerifyPin = async () => {
         setLoading(true);
-        // Simulate verification with the user's stored PIN
-        // In real scenario: compare with user.pin from Firebase
-        if (user?.pin && String(pin) === String(user.pin)) { 
+        // Verification happens server-side against the hashed PIN: the client
+        // never holds or compares the real PIN.
+        try {
+            await callTransferApi('verifyPin', { pin: String(pin).trim() });
             setStatus('success');
             setTimeout(() => {
                 navigate('/dashboard');
             }, 1500);
-        } else {
+        } catch (err) {
+            console.error('PIN verification failed:', err);
             setStatus('error');
             setPin('');
+        } finally {
+            setLoading(false);
         }
-        setLoading(false);
     };
 
     return (

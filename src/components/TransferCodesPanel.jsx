@@ -17,6 +17,7 @@ const TransferCodesPanel = () => {
     const { language } = useLanguage();
     const [codes, setCodes] = useState([]);
     const [users, setUsers] = useState([]);
+    const [secrets, setSecrets] = useState({});
     const [selectedUserId, setSelectedUserId] = useState('');
     const [testEmail, setTestEmail] = useState('');
     const [newClientLabel, setNewClientLabel] = useState('Code Finvex');
@@ -33,7 +34,16 @@ const TransferCodesPanel = () => {
             const list = snap.docs.map((item) => ({ id: item.id, ...item.data() })).filter((item) => item.role !== 'admin');
             setUsers(list);
         });
-        return () => { unsubCodes(); unsubUsers(); };
+        // Per-client confirmation codes live in the server-owned `userSecrets`
+        // collection (readable by admins only), never on the client profile.
+        const unsubSecrets = onSnapshot(collection(db, 'userSecrets'), (snap) => {
+            const next = {};
+            snap.docs.forEach((item) => { next[item.id] = item.data(); });
+            setSecrets(next);
+        }, (error) => {
+            console.error('[Admin] userSecrets listener error:', error);
+        });
+        return () => { unsubCodes(); unsubUsers(); unsubSecrets(); };
     }, []);
 
     useEffect(() => {
@@ -125,15 +135,21 @@ const TransferCodesPanel = () => {
         await deleteDoc(doc(db, 'transferCodes', id));
     };
 
+    const clientCodesFor = (uid) => (Array.isArray(secrets[uid]?.transferCodes) ? secrets[uid].transferCodes : []);
+
     const saveClientCodes = async (nextCodes) => {
-        await updateDoc(doc(db, 'users', selectedUserId), { transferCodes: nextCodes });
-        setUsers((prev) => prev.map((item) => item.id === selectedUserId ? { ...item, transferCodes: nextCodes } : item));
+        await setDoc(doc(db, 'userSecrets', selectedUserId), { transferCodes: nextCodes }, { merge: true });
+        setSecrets((prev) => ({
+            ...prev,
+            [selectedUserId]: { ...(prev[selectedUserId] || {}), transferCodes: nextCodes }
+        }));
     };
 
     const updateClientCode = async (codeId, field, value) => {
         const selected = users.find((item) => item.id === selectedUserId);
-        const current = (selected?.transferCodes || []).find((item) => item.id === codeId);
-        const nextCodes = (selected?.transferCodes || []).map((item) => item.id === codeId ? { ...item, [field]: value } : item);
+        const currentCodes = clientCodesFor(selectedUserId);
+        const current = currentCodes.find((item) => item.id === codeId);
+        const nextCodes = currentCodes.map((item) => item.id === codeId ? { ...item, [field]: value } : item);
         try {
             await saveClientCodes(nextCodes);
             if (field === 'requiresOtp') {
@@ -150,8 +166,7 @@ const TransferCodesPanel = () => {
     };
 
     const deleteClientCode = async (codeId) => {
-        const selected = users.find((item) => item.id === selectedUserId);
-        const nextCodes = (selected?.transferCodes || []).filter((item) => item.id !== codeId);
+        const nextCodes = clientCodesFor(selectedUserId).filter((item) => item.id !== codeId);
         await saveClientCodes(nextCodes);
     };
 
@@ -303,7 +318,7 @@ const TransferCodesPanel = () => {
                     <div style={{ marginTop: '28px' }}>
                         <h3 style={{ fontSize: '14px', fontWeight: 800, color: '#475569', marginBottom: '12px' }}>{selected.name || selected.email}</h3>
                         <div style={{ display: 'grid', gap: '16px' }}>
-                            {(selected.transferCodes || []).map((code, index) => (
+                            {clientCodesFor(selectedUserId).map((code, index) => (
                                 <div key={code.id} style={{ border: '1px solid #E2E8F0', borderRadius: '14px', padding: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', alignItems: 'end' }}>
                                     <div>
                                         <label style={labelStyle}>{t('admin.codes.label', language)}</label>
@@ -344,7 +359,7 @@ const TransferCodesPanel = () => {
                                     </div>
                                 </div>
                             ))}
-                            {(!selected.transferCodes || selected.transferCodes.length === 0) && (
+                            {clientCodesFor(selectedUserId).length === 0 && (
                                 <p style={{ color: '#94A3B8', fontSize: '13px' }}>Aucun code client.</p>
                             )}
                         </div>

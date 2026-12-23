@@ -17,6 +17,7 @@ import { countries } from '../data/countries';
 import { notify } from '../components/Toast';
 import { validateSignupStep, validateSignupForm } from '../utils/authValidation';
 import { getFirebaseErrorKey, isProfileWriteError } from '../utils/firebaseErrors';
+import { callTransferApi } from '../utils/transferApi';
 
 const Auth = () => {
     const { user } = useAppContext();
@@ -108,7 +109,7 @@ const Auth = () => {
             accountType: data.accountType,
             accountNumber,
             ...bankFields,
-            pin: data.transactionPin,
+            hasPin: false,
             balance: 0.00,
             currency: 'USD',
             accountStatus: 'Dormant',
@@ -119,6 +120,13 @@ const Auth = () => {
             limit: 50000,
             createdAt: new Date().toISOString()
         });
+        // The PIN is hashed and stored server-side (userSecrets), never on the
+        // client-readable profile.
+        try {
+            await callTransferApi('setPin', { newPin: String(data.transactionPin || '').trim() });
+        } catch (err) {
+            console.error('Initial PIN setup failed:', err);
+        }
     };
 
     const showVerificationScreen = async (firebaseUser) => {

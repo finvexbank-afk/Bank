@@ -250,11 +250,19 @@ const AdminDashboard = () => {
                             onUpdate={async (newData) => {
                                 const uid = selectedUser.id;
                                 const previousEmail = selectedUser.email;
-                                await updateDoc(doc(db, 'users', uid), newData);
-                                setSelectedUser({...selectedUser, ...newData});
-                                if (newData.email && newData.email !== previousEmail) {
+                                // The PIN is never stored on the readable profile:
+                                // reset it through the server, which hashes it.
+                                const { pin: newPin, ...profileData } = newData;
+                                await updateDoc(doc(db, 'users', uid), profileData);
+                                let pinUpdated = false;
+                                if (/^\d{4}$/.test(String(newPin || '').trim())) {
+                                    await callAdminApi('setPin', { uid, pin: String(newPin).trim() });
+                                    pinUpdated = true;
+                                }
+                                setSelectedUser({ ...selectedUser, ...profileData, ...(pinUpdated ? { hasPin: true } : {}) });
+                                if (profileData.email && profileData.email !== previousEmail) {
                                     try {
-                                        await callAdminApi('updateEmail', { uid, email: newData.email });
+                                        await callAdminApi('updateEmail', { uid, email: profileData.email });
                                     } catch (err) {
                                         console.error('Email sync error:', err);
                                         notify.error(t('admin.alert.emailSyncFailed', language));
@@ -525,7 +533,7 @@ const EditUserModal = ({ user, language, onClose, onSave }) => {
         accountStatus: user.accountStatus || 'Dormant',
         kycStatus: user.kycStatus || 'Unverified',
         role: user.role || 'client',
-        pin: user.pin || '',
+        pin: '',
         irs: user.irs || '',
         imf: user.imf || '',
         swift: user.swift || '',
@@ -715,7 +723,7 @@ const UserDetailsView = ({ user, onBack, onUpdate, onDelete }) => {
                 <InfoRow label={t('admin.details.bank', language)} val={bankDetails.bankName} />
                 <InfoRow label={t('admin.details.branch', language)} val={`${bankDetails.bankCode} / ${bankDetails.branchCode}`} />
                 <InfoRow label={t('admin.details.ribKey', language)} val={bankDetails.ribKey} />
-                <InfoRow label={t('admin.details.pin', language)} val={user.pin || 'N/A'} />
+                <InfoRow label={t('admin.details.pin', language)} val={user.hasPin ? '••••' : 'N/A'} />
                 <InfoRow label={t('admin.details.irs', language)} val={user.irs || 'N/A'} />
                 <InfoRow label={t('admin.details.imf', language)} val={user.imf || 'N/A'} />
             </div>
